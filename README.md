@@ -76,14 +76,19 @@ Each unified thermostat appears as a proper device in the Home Assistant device 
 - **Why**: Matter operates locally with no rate limits and provides faster response
 - **Used for**: Setting target temperature, reading current temperature
 
-### HVAC & Fan Control → Google Nest Entity
-- **Why**: Google Nest integration provides full feature access
-- **Used for**: Changing HVAC modes (heat, cool, auto), fan settings, turn on/off, accessing humidity data
+### HVAC Mode, Turn On/Off → Matter Entity (configurable)
+- **Why**: Nest exposes the same HVAC modes over Matter as over the Google SDM API, and Matter is local with no rate limits
+- **Used for**: Reading and changing HVAC modes (heat, cool, auto), turn on/off
+- **Configurable**: Choose Google Nest as the primary HVAC mode source in the integration options; the other entity is used when the primary is unavailable
+
+### Fan Control → Google Nest Entity
+- **Why**: Matter does not expose Nest fan control
+- **Used for**: Fan settings, accessing humidity data
 
 ### State Display
 - **Current Temperature**: From Matter entity (local, more responsive)
 - **Target Temperature**: From Matter entity
-- **HVAC Mode**: From Google Nest entity
+- **HVAC Mode**: From Matter entity by default (configurable)
 - **Fan Mode**: From Google Nest entity
 - **Humidity**: From Google Nest entity
 
@@ -97,6 +102,11 @@ If auto-discovery doesn't work, you can manually select:
 - **Integration Name**: Display name for the unified entity
 - **Matter Entity**: Your Matter thermostat entity
 - **Google Nest Entity**: Your Google Nest thermostat entity
+
+### Options
+After setup, open the integration's **Configure** dialog to change:
+- **Integration Name**
+- **HVAC mode source**: `Matter` (default, local) or `Google Nest` (cloud). Applies to reading the HVAC mode and to mode / turn on / turn off commands; the other entity is the fallback.
 
 ## Troubleshooting
 

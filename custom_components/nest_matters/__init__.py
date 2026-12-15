@@ -8,7 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 
-from .const import PLATFORMS
+from .const import CONF_HVAC_MODE_SOURCE, DEFAULT_HVAC_MODE_SOURCE, PLATFORMS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,6 +20,7 @@ class NestMattersData:
     matter_entity: str
     google_entity: str
     name: str
+    hvac_mode_source: str
 
 
 type NestMattersConfigEntry = ConfigEntry[NestMattersData]
@@ -33,6 +34,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NestMattersConfigEntry) 
         matter_entity=entry.data["matter_entity"],
         google_entity=entry.data["google_entity"],
         name=entry.options.get(CONF_NAME, entry.data.get(CONF_NAME, "Unified Thermostat")),
+        hvac_mode_source=entry.options.get(
+            CONF_HVAC_MODE_SOURCE, DEFAULT_HVAC_MODE_SOURCE
+        ),
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

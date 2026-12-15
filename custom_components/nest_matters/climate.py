@@ -20,7 +20,7 @@ from homeassistant.helpers.event import (
 )
 
 from . import NestMattersConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, SOURCE_GOOGLE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +46,7 @@ async def async_setup_entry(
                 data.matter_entity,
                 data.google_entity,
                 config_entry.entry_id,
+                data.hvac_mode_source,
             )
         ]
     )
@@ -56,7 +57,8 @@ class NestMattersClimate(ClimateEntity):
 
     Implements full failover between source entities:
     - Temperature: prefer Matter (local, fast), fall back to Google
-    - HVAC mode: prefer Google (full features), fall back to Matter
+    - HVAC mode (incl. turn on/off): configurable primary source, default Matter
+      (local, fast); falls back to the other source
     - Fan/humidity: Google only (no Matter equivalent)
     - Supported features: FAN_MODE toggled dynamically based on Google availability
     - Availability: requires at least one source entity to be reachable
@@ -74,10 +76,19 @@ class NestMattersClimate(ClimateEntity):
         matter_entity_id: str,
         google_entity_id: str,
         entry_id: str,
+        hvac_mode_source: str,
     ) -> None:
         """Initialize the unified climate entity."""
         self._matter_entity_id = matter_entity_id
         self._google_entity_id = google_entity_id
+
+        # Primary/fallback for hvac mode reads and mode/on/off commands
+        if hvac_mode_source == SOURCE_GOOGLE:
+            self._hvac_primary = ("google", google_entity_id)
+            self._hvac_fallback = ("matter", matter_entity_id)
+        else:
+            self._hvac_primary = ("matter", matter_entity_id)
+            self._hvac_fallback = ("google", google_entity_id)
 
         self._attr_unique_id = f"{DOMAIN}_{entry_id}"
         self._attr_device_info = DeviceInfo(
@@ -174,23 +185,38 @@ class NestMattersClimate(ClimateEntity):
         else:
             self._temperature_source = "unavailable"
 
-        # --- HVAC mode: prefer Google (full features), fall back to Matter ---
-        if google_available and google_state.state:
-            self._attr_hvac_mode = google_state.state
-            if google_state.attributes:
-                self._attr_hvac_modes = google_state.attributes.get(
-                    "hvac_modes", []
-                )
-            self._hvac_source = "google"
-        elif matter_available and matter_state.state:
-            self._attr_hvac_mode = matter_state.state
-            if matter_state.attributes:
-                self._attr_hvac_modes = matter_state.attributes.get(
-                    "hvac_modes", []
-                )
-            self._hvac_source = "matter (fallback)"
+        # --- HVAC mode: configured primary source, fall back to the other ---
+        # A source only counts if its state is a real HVAC mode (not e.g.
+        # "unknown"). Modes offered are the union of usable sources, so a
+        # mode only one source supports stays selectable (see
+        # async_set_hvac_mode for routing).
+        sources = {
+            "matter": (matter_available, matter_state),
+            "google": (google_available, google_state),
+        }
+        usable = {
+            label: state
+            for label, (available, state) in sources.items()
+            if available and state.state in HVACMode._value2member_map_
+        }
+        for label, suffix in (
+            (self._hvac_primary[0], ""),
+            (self._hvac_fallback[0], " (fallback)"),
+        ):
+            if label in usable:
+                self._attr_hvac_mode = usable[label].state
+                self._hvac_source = f"{label}{suffix}"
+                break
         else:
             self._hvac_source = "unavailable"
+        modes: list[str] = []
+        for label in (self._hvac_primary[0], self._hvac_fallback[0]):
+            if label in usable:
+                for mode in usable[label].attributes.get("hvac_modes") or []:
+                    if mode not in modes:
+                        modes.append(mode)
+        if modes:
+            self._attr_hvac_modes = modes
 
         # --- Fan / humidity: Google only (no Matter equivalent) ---
         if google_available and google_state.attributes:
@@ -265,12 +291,29 @@ class NestMattersClimate(ClimateEntity):
         )
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
-        """Set HVAC mode — prefer Google, fall back to Matter."""
+        """Set HVAC mode — configured primary source, fall back to the other.
+
+        If only the fallback source supports the requested mode, send it there.
+        """
+        primary, fallback = self._hvac_primary[1], self._hvac_fallback[1]
+        if not self._supports_hvac_mode(primary, hvac_mode) and (
+            self._supports_hvac_mode(fallback, hvac_mode)
+        ):
+            primary, fallback = fallback, primary
         await self._async_call_service(
             "set_hvac_mode",
             {"hvac_mode": hvac_mode},
-            self._google_entity_id,
-            self._matter_entity_id,
+            primary,
+            fallback,
+        )
+
+    def _supports_hvac_mode(self, entity_id: str, hvac_mode: str) -> bool:
+        """Whether an available source entity lists the given hvac mode."""
+        state = self.hass.states.get(entity_id)
+        return (
+            state is not None
+            and state.state != "unavailable"
+            and hvac_mode in (state.attributes.get("hvac_modes") or [])
         )
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
@@ -292,19 +335,19 @@ class NestMattersClimate(ClimateEntity):
         )
 
     async def async_turn_on(self) -> None:
-        """Turn on — prefer Google, fall back to Matter."""
+        """Turn on — configured primary source, fall back to the other."""
         await self._async_call_service(
             "turn_on",
             {},
-            self._google_entity_id,
-            self._matter_entity_id,
+            self._hvac_primary[1],
+            self._hvac_fallback[1],
         )
 
     async def async_turn_off(self) -> None:
-        """Turn off — prefer Google, fall back to Matter."""
+        """Turn off — configured primary source, fall back to the other."""
         await self._async_call_service(
             "turn_off",
             {},
-            self._google_entity_id,
-            self._matter_entity_id,
+            self._hvac_primary[1],
+            self._hvac_fallback[1],
         )

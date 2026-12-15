@@ -12,12 +12,13 @@ from homeassistant.helpers.event import (
 )
 
 from . import NestMattersConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, SOURCE_GOOGLE, SOURCE_MATTER
 
 # (key, display name, primary source, fallback source or None)
 _SOURCE_SENSORS: list[tuple[str, str, str, str | None]] = [
     ("temperature_source", "Temperature Source", "matter", "google"),
-    ("hvac_source", "HVAC Source", "google", "matter"),
+    # primary/fallback for hvac_source are replaced from the entry options
+    ("hvac_source", "HVAC Source", SOURCE_MATTER, SOURCE_GOOGLE),
     ("fan_source", "Fan Source", "google", None),
 ]
 
@@ -29,6 +30,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up diagnostic sensors for Nest Matters."""
     data = config_entry.runtime_data
+    hvac_order = (
+        (SOURCE_GOOGLE, SOURCE_MATTER)
+        if data.hvac_mode_source == SOURCE_GOOGLE
+        else (SOURCE_MATTER, SOURCE_GOOGLE)
+    )
 
     async_add_entities(
         [
@@ -39,8 +45,8 @@ async def async_setup_entry(
                 device_name=data.name,
                 sensor_key=key,
                 sensor_name=name,
-                primary=primary,
-                fallback=fallback,
+                primary=hvac_order[0] if key == "hvac_source" else primary,
+                fallback=hvac_order[1] if key == "hvac_source" else fallback,
             )
             for key, name, primary, fallback in _SOURCE_SENSORS
         ]
