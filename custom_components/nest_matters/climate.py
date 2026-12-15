@@ -61,7 +61,8 @@ class NestMattersClimate(ClimateEntity):
     - Temperature (incl. heat_cool low/high range): prefer Matter (local, fast),
       fall back to Google
     - HVAC mode: prefer Google (full features), fall back to Matter
-    - Fan/humidity: Google only (no Matter equivalent)
+    - Fan/humidity: Google only (no Matter equivalent); FAN_MODE only when
+      Google reports fan modes
     - HVAC action/preset: Google only (Matter does not expose them)
     - Supported features: FAN_MODE and PRESET_MODE toggled dynamically based on
       Google availability
@@ -215,10 +216,12 @@ class NestMattersClimate(ClimateEntity):
         if google_available and google_state.attributes:
             google_attrs = google_state.attributes
             self._attr_fan_mode = google_attrs.get("fan_mode")
-            self._attr_fan_modes = google_attrs.get("fan_modes", [])
+            self._attr_fan_modes = google_attrs.get("fan_modes") or []
             self._attr_current_humidity = google_attrs.get("current_humidity")
-            self._fan_source = "google"
+            self._fan_source = "google" if self._attr_fan_modes else "unavailable"
         else:
+            self._attr_fan_mode = None
+            self._attr_fan_modes = []
             self._fan_source = "unavailable"
 
         # --- HVAC action / preset: Google only (Matter does not expose them) ---
@@ -258,7 +261,8 @@ class NestMattersClimate(ClimateEntity):
         if range_supported and HVACMode.HEAT_COOL in (self._attr_hvac_modes or []):
             features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         if google_available:
-            features |= ClimateEntityFeature.FAN_MODE
+            if self._attr_fan_modes:
+                features |= ClimateEntityFeature.FAN_MODE
             if self._attr_preset_modes:
                 features |= ClimateEntityFeature.PRESET_MODE
         self._attr_supported_features = features

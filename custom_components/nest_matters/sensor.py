@@ -1,6 +1,11 @@
 """Diagnostic sensor platform for Nest Matters integration."""
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from homeassistant.components.climate import HVACAction
+
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import Event, HomeAssistant, callback
@@ -14,12 +19,24 @@ from homeassistant.helpers.event import (
 from . import NestMattersConfigEntry
 from .const import DOMAIN
 
-# (key, display name, primary source, fallback source or None)
-_SOURCE_SENSORS: list[tuple[str, str, str, str | None]] = [
-    ("temperature_source", "Temperature Source", "matter", "google"),
-    ("hvac_source", "HVAC Source", "google", "matter"),
-    ("fan_source", "Fan Source", "google", None),
-    ("hvac_action_source", "HVAC Action Source", "google", None),
+def _has_fan_modes(attrs: Mapping[str, Any]) -> bool:
+    return bool(attrs.get("fan_modes"))
+
+
+def _has_valid_hvac_action(attrs: Mapping[str, Any]) -> bool:
+    # Same check the climate entity uses before exposing hvac_action
+    return attrs.get("hvac_action") in HVACAction._value2member_map_
+
+
+# (key, display name, primary source, fallback source or None,
+#  check that the source actually provides the data, or None)
+_SOURCE_SENSORS: list[
+    tuple[str, str, str, str | None, Callable[[Mapping[str, Any]], bool] | None]
+] = [
+    ("temperature_source", "Temperature Source", "matter", "google", None),
+    ("hvac_source", "HVAC Source", "google", "matter", None),
+    ("fan_source", "Fan Source", "google", None, _has_fan_modes),
+    ("hvac_action_source", "HVAC Action Source", "google", None, _has_valid_hvac_action),
 ]
 
 
@@ -42,8 +59,9 @@ async def async_setup_entry(
                 sensor_name=name,
                 primary=primary,
                 fallback=fallback,
+                provides_data=provides_data,
             )
-            for key, name, primary, fallback in _SOURCE_SENSORS
+            for key, name, primary, fallback, provides_data in _SOURCE_SENSORS
         ]
     )
 
@@ -65,12 +83,14 @@ class NestMattersSourceSensor(SensorEntity):
         sensor_name: str,
         primary: str,
         fallback: str | None,
+        provides_data: Callable[[Mapping[str, Any]], bool] | None = None,
     ) -> None:
         """Initialize the diagnostic sensor."""
         self._matter_entity_id = matter_entity_id
         self._google_entity_id = google_entity_id
         self._primary = primary
         self._fallback = fallback
+        self._provides_data = provides_data
 
         self._attr_unique_id = f"{DOMAIN}_{entry_id}_{sensor_key}"
         self._attr_name = sensor_name
@@ -105,7 +125,9 @@ class NestMattersSourceSensor(SensorEntity):
             else self._google_entity_id
         )
         state = self.hass.states.get(entity_id)
-        return state is not None and state.state != "unavailable"
+        if state is None or state.state == "unavailable":
+            return False
+        return self._provides_data is None or self._provides_data(state.attributes)
 
     @callback
     def _async_update_value(self) -> None:

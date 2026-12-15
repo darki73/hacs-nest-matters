@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- `FAN_MODE` is no longer advertised (and `fan_source` reads `unavailable`) when the Google entity reports no fan modes, e.g. systems without a fan wire — the fan control was previously shown with an empty list
+- Diagnostic source sensors for fan and HVAC action now report the source only while it actually provides that data (`fan_modes` / `hvac_action`), matching the climate state attributes
+
 ### Added
 - `hvac_action` passthrough from the Google Nest entity — the unified entity now reports whether the thermostat is actually heating, cooling, or idle (Matter does not expose this)
 - `preset_mode` / `preset_modes` passthrough from the Google Nest entity, with `set_preset_mode` support (e.g. eco) routed to Google
