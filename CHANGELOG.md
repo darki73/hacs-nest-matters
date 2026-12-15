@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- `hvac_mode_source` option (integration **Configure** dialog) to choose which entity is the primary source for the HVAC mode and for mode / turn on / turn off commands; the other entity remains the fallback
+
+### Changed
+- HVAC mode now prefers the Matter entity by default (was Google). Nest exposes the same modes over Matter, which is local with no cloud round trip or rate limit. Select `Google Nest` in the options to keep the previous behaviour. Note that `turn_on` then follows Matter semantics (restores the last active mode) instead of the Google SDM integration's (picks `heat_cool` when available)
+- `hvac_source` attribute and HVAC Source diagnostic sensor follow the configured order (e.g. `matter`, `google (fallback)`)
+- `hvac_modes` is the union of both sources' modes; `set_hvac_mode` goes to the fallback source when only it supports the requested mode
+
+### Fixed
+- A source whose state is not a valid HVAC mode (e.g. `unknown`) is no longer used for the HVAC mode; the other source is used instead
+
 ## [1.3.0] - 2026-02-10
 ### Added
 - Source routing attributes (`temperature_source`, `hvac_source`, `fan_source`) exposed via climate entity state attributes

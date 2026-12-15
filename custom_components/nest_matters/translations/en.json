@@ -40,8 +40,20 @@
         "title": "Nest Matters Options",
         "description": "Configure advanced options for your unified thermostat.",
         "data": {
-          "name": "Integration Name"
+          "name": "Integration Name",
+          "hvac_mode_source": "HVAC mode source"
+        },
+        "data_description": {
+          "hvac_mode_source": "Which entity to read the HVAC mode from and send mode / on / off commands to first. The other one is used when it is unavailable."
         }
+      }
+    }
+  },
+  "selector": {
+    "hvac_mode_source": {
+      "options": {
+        "matter": "Matter (local, default)",
+        "google": "Google Nest (cloud)"
       }
     }
   }

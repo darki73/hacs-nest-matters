@@ -14,8 +14,12 @@ from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
     CONF_GOOGLE_ENTITY,
+    CONF_HVAC_MODE_SOURCE,
     CONF_MATTER_ENTITY,
+    DEFAULT_HVAC_MODE_SOURCE,
     DOMAIN,
+    SOURCE_GOOGLE,
+    SOURCE_MATTER,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -268,6 +272,18 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                     self.config_entry.data.get(CONF_NAME, ""),
                 ),
             ): str,
+            vol.Optional(
+                CONF_HVAC_MODE_SOURCE,
+                default=self.config_entry.options.get(
+                    CONF_HVAC_MODE_SOURCE, DEFAULT_HVAC_MODE_SOURCE
+                ),
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[SOURCE_MATTER, SOURCE_GOOGLE],
+                    translation_key=CONF_HVAC_MODE_SOURCE,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
         })
 
         return self.async_show_form(
