@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.components.climate import (
     ClimateEntity,
     ClimateEntityFeature,
+    HVACAction,
     HVACMode,
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
@@ -58,7 +59,9 @@ class NestMattersClimate(ClimateEntity):
     - Temperature: prefer Matter (local, fast), fall back to Google
     - HVAC mode: prefer Google (full features), fall back to Matter
     - Fan/humidity: Google only (no Matter equivalent)
-    - Supported features: FAN_MODE toggled dynamically based on Google availability
+    - HVAC action/preset: Google only (Matter does not expose them)
+    - Supported features: FAN_MODE and PRESET_MODE toggled dynamically based on
+      Google availability
     - Availability: requires at least one source entity to be reachable
     """
 
@@ -98,6 +101,9 @@ class NestMattersClimate(ClimateEntity):
         self._attr_min_temp = 7
         self._attr_max_temp = 35
         self._attr_current_humidity = None
+        self._attr_hvac_action = None
+        self._attr_preset_mode = None
+        self._attr_preset_modes = []
         self._attr_available = False
 
         # Source routing indicators (exposed via extra_state_attributes)
@@ -202,13 +208,29 @@ class NestMattersClimate(ClimateEntity):
         else:
             self._fan_source = "unavailable"
 
-        # --- Dynamic features: toggle FAN_MODE based on Google availability ---
-        if google_available:
-            self._attr_supported_features = (
-                _BASE_FEATURES | ClimateEntityFeature.FAN_MODE
+        # --- HVAC action / preset: Google only (Matter does not expose them) ---
+        if google_available and google_state.attributes:
+            google_attrs = google_state.attributes
+            hvac_action = google_attrs.get("hvac_action")
+            self._attr_hvac_action = (
+                HVACAction(hvac_action)
+                if hvac_action in HVACAction._value2member_map_
+                else None
             )
+            self._attr_preset_mode = google_attrs.get("preset_mode")
+            self._attr_preset_modes = google_attrs.get("preset_modes") or []
         else:
-            self._attr_supported_features = _BASE_FEATURES
+            self._attr_hvac_action = None
+            self._attr_preset_mode = None
+            self._attr_preset_modes = []
+
+        # --- Dynamic features: toggle Google-only features on availability ---
+        features = _BASE_FEATURES
+        if google_available:
+            features |= ClimateEntityFeature.FAN_MODE
+            if self._attr_preset_modes:
+                features |= ClimateEntityFeature.PRESET_MODE
+        self._attr_supported_features = features
 
     @property
     def extra_state_attributes(self) -> dict[str, str]:
@@ -286,6 +308,24 @@ class NestMattersClimate(ClimateEntity):
             {
                 "entity_id": self._google_entity_id,
                 "fan_mode": fan_mode,
+            },
+            blocking=True,
+            context=self._context,
+        )
+
+    async def async_set_preset_mode(self, preset_mode: str) -> None:
+        """Set preset mode — Google only (no Matter equivalent)."""
+        if not self._is_entity_available(self._google_entity_id):
+            raise HomeAssistantError(
+                "Cannot set preset mode: Google Nest entity is unavailable"
+            )
+
+        await self.hass.services.async_call(
+            "climate",
+            "set_preset_mode",
+            {
+                "entity_id": self._google_entity_id,
+                "preset_mode": preset_mode,
             },
             blocking=True,
             context=self._context,

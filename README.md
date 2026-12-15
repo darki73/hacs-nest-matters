@@ -78,7 +78,7 @@ Each unified thermostat appears as a proper device in the Home Assistant device 
 
 ### HVAC & Fan Control → Google Nest Entity
 - **Why**: Google Nest integration provides full feature access
-- **Used for**: Changing HVAC modes (heat, cool, auto), fan settings, turn on/off, accessing humidity data
+- **Used for**: Changing HVAC modes (heat, cool, auto), fan settings, preset modes (e.g. eco), turn on/off, accessing humidity data
 
 ### State Display
 - **Current Temperature**: From Matter entity (local, more responsive)
@@ -86,6 +86,8 @@ Each unified thermostat appears as a proper device in the Home Assistant device 
 - **HVAC Mode**: From Google Nest entity
 - **Fan Mode**: From Google Nest entity
 - **Humidity**: From Google Nest entity
+- **HVAC Action** (heating / cooling / idle): From Google Nest entity (not exposed by Matter)
+- **Preset Mode** (e.g. eco): From Google Nest entity (not exposed by Matter)
 
 ## Configuration Options
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- `hvac_action` passthrough from the Google Nest entity — the unified entity now reports whether the thermostat is actually heating, cooling, or idle (Matter does not expose this)
+- `preset_mode` / `preset_modes` passthrough from the Google Nest entity, with `set_preset_mode` support (e.g. eco) routed to Google
+- `PRESET_MODE` feature is toggled dynamically — present only while Google is available and reports preset modes
+
 ## [1.3.0] - 2026-02-10
 ### Added
 - Source routing attributes (`temperature_source`, `hvac_source`, `fan_source`) exposed via climate entity state attributes
