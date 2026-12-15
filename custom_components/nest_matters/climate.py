@@ -5,6 +5,8 @@ import logging
 from typing import Any
 
 from homeassistant.components.climate import (
+    ATTR_TARGET_TEMP_HIGH,
+    ATTR_TARGET_TEMP_LOW,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -56,7 +58,8 @@ class NestMattersClimate(ClimateEntity):
     """Unified climate entity combining Matter and Google Nest.
 
     Implements full failover between source entities:
-    - Temperature: prefer Matter (local, fast), fall back to Google
+    - Temperature (incl. heat_cool low/high range): prefer Matter (local, fast),
+      fall back to Google
     - HVAC mode: prefer Google (full features), fall back to Matter
     - Fan/humidity: Google only (no Matter equivalent)
     - HVAC action/preset: Google only (Matter does not expose them)
@@ -98,6 +101,8 @@ class NestMattersClimate(ClimateEntity):
         self._attr_fan_mode = None
         self._attr_fan_modes = []
         self._attr_target_temperature = None
+        self._attr_target_temperature_low = None
+        self._attr_target_temperature_high = None
         self._attr_min_temp = 7
         self._attr_max_temp = 35
         self._attr_current_humidity = None
@@ -162,21 +167,28 @@ class NestMattersClimate(ClimateEntity):
         )
 
         self._attr_available = matter_available or google_available
+        range_supported = False
 
         # --- Temperature: prefer Matter (local, fast), fall back to Google ---
         if matter_available and matter_state.attributes:
             matter_attrs = matter_state.attributes
             self._attr_current_temperature = matter_attrs.get("current_temperature")
             self._attr_target_temperature = matter_attrs.get("temperature")
+            self._attr_target_temperature_low = matter_attrs.get("target_temp_low")
+            self._attr_target_temperature_high = matter_attrs.get("target_temp_high")
             self._attr_min_temp = matter_attrs.get("min_temp", 7)
             self._attr_max_temp = matter_attrs.get("max_temp", 35)
+            range_supported = self._supports_range(matter_state)
             self._temperature_source = "matter"
         elif google_available and google_state.attributes:
             google_attrs = google_state.attributes
             self._attr_current_temperature = google_attrs.get("current_temperature")
             self._attr_target_temperature = google_attrs.get("temperature")
+            self._attr_target_temperature_low = google_attrs.get("target_temp_low")
+            self._attr_target_temperature_high = google_attrs.get("target_temp_high")
             self._attr_min_temp = google_attrs.get("min_temp", 7)
             self._attr_max_temp = google_attrs.get("max_temp", 35)
+            range_supported = self._supports_range(google_state)
             self._temperature_source = "google (fallback)"
         else:
             self._temperature_source = "unavailable"
@@ -235,11 +247,29 @@ class NestMattersClimate(ClimateEntity):
 
         # --- Dynamic features: toggle Google-only features on availability ---
         features = _BASE_FEATURES
+        # Range follows the active temperature source: it supplies the
+        # low/high values and receives set_temperature calls. Each source
+        # decides support itself (Google: HEATCOOL mode; Matter: AutoMode
+        # feature and not a single-setpoint device), so heat-only or
+        # single-setpoint thermostats never get a range control.
+        # Also require heat_cool among the advertised modes, which may come
+        # from the other source, so range control is never offered for a
+        # mode the entity cannot enter.
+        if range_supported and HVACMode.HEAT_COOL in (self._attr_hvac_modes or []):
+            features |= ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
         if google_available:
             features |= ClimateEntityFeature.FAN_MODE
             if self._attr_preset_modes:
                 features |= ClimateEntityFeature.PRESET_MODE
         self._attr_supported_features = features
+
+    @staticmethod
+    def _supports_range(state: Any) -> bool:
+        """Whether a source entity supports a heat_cool low/high range."""
+        return bool(
+            state.attributes.get("supported_features", 0)
+            & ClimateEntityFeature.TARGET_TEMPERATURE_RANGE
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, str]:
@@ -284,14 +314,23 @@ class NestMattersClimate(ClimateEntity):
         )
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
-        """Set temperature — prefer Matter, fall back to Google."""
-        temperature = kwargs.get(ATTR_TEMPERATURE)
-        if temperature is None:
+        """Set temperature or heat_cool range — prefer Matter, fall back to Google.
+
+        An ``hvac_mode`` passed alongside is not forwarded (same as before):
+        it would bypass the supported-mode check and, on the Google path,
+        race the mode change against the range write.
+        """
+        data: dict[str, Any] = {
+            key: kwargs[key]
+            for key in (ATTR_TEMPERATURE, ATTR_TARGET_TEMP_LOW, ATTR_TARGET_TEMP_HIGH)
+            if kwargs.get(key) is not None
+        }
+        if not data:
             return
 
         await self._async_call_service(
             "set_temperature",
-            {"temperature": temperature},
+            data,
             self._matter_entity_id,
             self._google_entity_id,
         )

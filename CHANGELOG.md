@@ -5,6 +5,7 @@
 - `hvac_action` passthrough from the Google Nest entity — the unified entity now reports whether the thermostat is actually heating, cooling, or idle (Matter does not expose this)
 - `preset_mode` / `preset_modes` passthrough from the Google Nest entity, with `set_preset_mode` support (e.g. eco) routed to Google
 - `hvac_action_source` state attribute and "HVAC Action Source" diagnostic sensor — the attribute reads `google` only while Google reports a valid action, `unavailable` otherwise
+- heat_cool range support — `target_temp_low` / `target_temp_high` are read from the temperature source (Matter first, Google fallback), `TARGET_TEMPERATURE_RANGE` is advertised when a source supports it, and `set_temperature` forwards low/high instead of ignoring range-only calls; range control is only advertised when the active temperature source supports it and `heat_cool` is an available mode
 - `PRESET_MODE` feature is toggled dynamically — present only while Google is available and reports preset modes
 
 ## [1.3.0] - 2026-02-10
