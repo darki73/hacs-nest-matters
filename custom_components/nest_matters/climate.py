@@ -109,6 +109,7 @@ class NestMattersClimate(ClimateEntity):
         # Source routing indicators (exposed via extra_state_attributes)
         self._temperature_source: str = "unavailable"
         self._hvac_source: str = "unavailable"
+        self._hvac_action_source: str = "unavailable"
         self._fan_source: str = "unavailable"
 
     async def async_added_to_hass(self) -> None:
@@ -212,15 +213,23 @@ class NestMattersClimate(ClimateEntity):
         if google_available and google_state.attributes:
             google_attrs = google_state.attributes
             hvac_action = google_attrs.get("hvac_action")
-            self._attr_hvac_action = (
-                HVACAction(hvac_action)
-                if hvac_action in HVACAction._value2member_map_
-                else None
-            )
+            if hvac_action in HVACAction._value2member_map_:
+                self._attr_hvac_action = HVACAction(hvac_action)
+                self._hvac_action_source = "google"
+            else:
+                if hvac_action is not None:
+                    _LOGGER.debug(
+                        "Unknown hvac_action %r reported by %s",
+                        hvac_action,
+                        self._google_entity_id,
+                    )
+                self._attr_hvac_action = None
+                self._hvac_action_source = "unavailable"
             self._attr_preset_mode = google_attrs.get("preset_mode")
             self._attr_preset_modes = google_attrs.get("preset_modes") or []
         else:
             self._attr_hvac_action = None
+            self._hvac_action_source = "unavailable"
             self._attr_preset_mode = None
             self._attr_preset_modes = []
 
@@ -238,6 +247,7 @@ class NestMattersClimate(ClimateEntity):
         return {
             "temperature_source": self._temperature_source,
             "hvac_source": self._hvac_source,
+            "hvac_action_source": self._hvac_action_source,
             "fan_source": self._fan_source,
         }
 
